@@ -1,9 +1,11 @@
-name: build
+name: Derle
 
 on:
   push:
-  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -11,33 +13,40 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Zip varsa ac
+        run: |
+          for z in *.zip; do
+            [ -f "$z" ] && unzip -q -o "$z"
+          done
+          ls -la
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
-      # gradlew gerekmez: Gradle doğrudan kurulur (Loom 1.8 için 8.10+)
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.10.2
 
       - name: Derle
-        run: gradle build --no-daemon
+        run: |
+          # build.gradle dosyasını tüm klasörlerde ara
+          BUILD_FILE=$(find . -name "build.gradle" | head -n 1)
+          
+          if [ -z "$BUILD_FILE" ]; then
+            echo "HATA: build.gradle bulunamadı! ZIP'in içeriğini kontrol et."
+            exit 1
+          fi
+          
+          # build.gradle'ın bulunduğu klasöre git
+          cd $(dirname "$BUILD_FILE")
+          echo "Derleme şu dizinde yapılıyor: $(pwd)"
+          
+          # Derle
+          gradle build --no-daemon
 
       - uses: actions/upload-artifact@v4
         with:
           name: immersivefx-jar
-          path: build/libs/*.jar
-
-      # İsteğe bağlı: wrapper dosyalarını üretip indirilebilir yapar
-      - name: Wrapper üret
-        run: gradle wrapper --gradle-version 8.10.2 --no-daemon
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gradle-wrapper
-          path: |
-            gradlew
-            gradlew.bat
-            gradle/wrapper/
-            
+          path: "**/build/libs/*.jar"
